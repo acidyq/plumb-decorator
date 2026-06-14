@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Plumb &middot; Scale-Accurate Floor Planner</title>
+
+    <!-- Distinctive technical type pairing: IBM Plex Sans (UI) + Plex Mono (readouts) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Canvas engine -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.0/fabric.min.js"></script>
+
+    <link rel="stylesheet" href="styles.css?v=11" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- ============================== TOP BAR ============================== -->
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">◢</div>
+          <div class="brand-text">
+            <h1>PLUMB</h1>
+            <span>scale-accurate floor planner</span>
+          </div>
+        </div>
+
+        <div class="topbar-sep"></div>
+
+        <!-- 01 · Floor plan upload -->
+        <section class="topgroup">
+          <span class="topgroup-label"><i>01</i> Floor Plan</span>
+          <div class="topgroup-row">
+            <div id="dropZone" class="dropzone dropzone-bar" tabindex="0">
+              <input id="fileInput" type="file" accept="image/*" hidden />
+              <span class="dropzone-icon">⊞</span>
+              <span class="dropzone-text">
+                <strong>Drop</strong> or <strong>browse</strong> floor plan
+              </span>
+            </div>
+            <button id="clearPlanBtn" class="btn btn-ghost btn-sm" hidden>
+              Remove
+            </button>
+          </div>
+        </section>
+
+        <div class="topbar-sep"></div>
+
+        <!-- 02 · Calibration -->
+        <section class="topgroup">
+          <span class="topgroup-label"><i>02</i> Calibrate Scale</span>
+          <div class="topgroup-row">
+            <button id="calibrateBtn" class="btn btn-accent">
+              <span class="btn-dot"></span>
+              Draw calibration line
+            </button>
+            <div class="scale-readout">
+              <span class="scale-label">RATIO</span>
+              <span id="scaleValuePanel" class="scale-value">— px / in</span>
+            </div>
+          </div>
+        </section>
+
+        <button
+          id="downloadBtn"
+          class="btn topbar-download"
+          title="Download a high-quality PNG of the arranged floor plan"
+        >
+          <span class="dl-icon" aria-hidden="true">⤓</span>
+          Download PNG
+        </button>
+      </header>
+
+      <div class="workspace">
+        <!-- ============================== SIDEBAR ============================== -->
+        <aside class="sidebar">
+          <!-- Furniture catalog -->
+          <section class="panel panel-grow">
+            <div class="panel-head">
+              <span class="panel-num">03</span>
+              <h2>Furniture</h2>
+            </div>
+            <p class="hint">Click a piece to drop it on the plan at true scale.</p>
+            <div id="catalog" class="catalog"></div>
+          </section>
+
+          <footer class="sidebar-foot">
+            <button id="clearFurnitureBtn" class="btn btn-ghost btn-sm">
+              Clear all furniture
+            </button>
+          </footer>
+        </aside>
+
+        <!-- ============================== STAGE ============================== -->
+        <main class="stage">
+        <div id="canvasWrap" class="canvas-wrap">
+          <canvas id="planCanvas"></canvas>
+
+          <!-- Empty-state hint shown until a plan is loaded -->
+          <div id="emptyState" class="empty-state">
+            <div class="empty-card">
+              <span class="empty-glyph">⌖</span>
+              <h3>Start with a floor plan</h3>
+              <p>
+                Upload a plan image, calibrate one known dimension, then arrange
+                furniture at real-world scale.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Floating viewport controls -->
+        <div class="viewport-tools">
+          <button id="zoomInBtn" class="vtool" title="Zoom in">+</button>
+          <button id="zoomResetBtn" class="vtool vtool-wide" title="Reset view">
+            <span id="zoomPct">100%</span>
+          </button>
+          <button id="zoomOutBtn" class="vtool" title="Zoom out">−</button>
+          <button id="fitBtn" class="vtool vtool-wide" title="Fit plan to view">
+            FIT
+          </button>
+          <button
+            id="labelsBtn"
+            class="vtool vtool-wide"
+            title="Show / hide labels on placed items"
+          >
+            Aa
+          </button>
+        </div>
+
+        <!-- ============================ STATUS BAR ============================ -->
+        <div class="statusbar">
+          <div class="status-group">
+            <span class="status-key">SCALE</span>
+            <span id="statusScale" class="status-val status-mono">uncalibrated</span>
+          </div>
+          <div class="status-sep"></div>
+          <div class="status-group">
+            <span class="status-key">MODE</span>
+            <span id="statusMode" class="status-val">Select</span>
+          </div>
+          <div class="status-sep"></div>
+          <div class="status-group status-grow">
+            <span id="statusHint" class="status-hint"
+              >Upload a floor plan to begin.</span
+            >
+          </div>
+          <div class="status-sep"></div>
+          <div class="status-group">
+            <span class="status-key">CURSOR</span>
+            <span id="statusCoords" class="status-val status-mono">—</span>
+          </div>
+        </div>
+        </main>
+      </div>
+    </div>
+
+    <!-- ====================== CALIBRATION INPUT MODAL ====================== -->
+    <div id="modalBackdrop" class="modal-backdrop" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <h3 id="modalTitle">Real-world length</h3>
+        <p class="modal-sub">
+          You drew a line of <span id="modalPx" class="status-mono">0</span> px.
+          What is its true length?
+        </p>
+        <div class="modal-input">
+          <input
+            id="modalValue"
+            type="number"
+            min="0.01"
+            step="0.01"
+            placeholder="144"
+            autocomplete="off"
+          />
+          <select id="modalUnit">
+            <option value="1">inches</option>
+            <option value="12">feet</option>
+            <option value="0.393701">cm</option>
+            <option value="39.3701">meters</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button id="modalCancel" class="btn btn-ghost">Cancel</button>
+          <button id="modalConfirm" class="btn btn-accent">Set scale</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="furniture-data.js?v=11"></script>
+    <script src="app.js?v=11"></script>
+  </body>
+</html>
